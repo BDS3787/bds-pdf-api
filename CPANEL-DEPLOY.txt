@@ -1,0 +1,59 @@
+﻿BDS PDF-to-Word API — cPanel Shared Hosting Deployment
+======================================================
+
+A. Create the cPanel Python App
+-------------------------------
+1. cPanel -> Software -> Setup Python App -> Create Application.
+2. Select Python 3.11 or later. The supplied EXE contains pdf2docx 0.5.13 and PyMuPDF 2.0.0; requirements pin these versions.
+3. Set Application root to: pdf-api (outside public_html if possible).
+4. Choose a URL such as: tools.bdsup.com/pdf-api
+5. Set startup file passenger_wsgi.py and entry point application.
+6. Put app.py, passenger_wsgi.py, requirements.txt, cleanup.py, and .htaccess in the app root.
+7. In the Python app terminal run: pip install -r requirements.txt
+8. Restart the Python app.
+
+B. Private temporary storage
+----------------------------
+Create a writable directory OUTSIDE public_html, e.g. /home/CPANEL_USER/pdf-word-private.
+Set the app environment variable:
+  PDF_WORD_STORAGE=/home/CPANEL_USER/pdf-word-private
+Set permissions to owner-only where possible (0700 directories, 0600 files).
+Do not put PDF/DOCX files inside public_html. Do not enable directory listings.
+
+C. Point the website to the API
+--------------------------------
+Upload the updated pdf-to-word.html to the site.
+Its API URL defaults to same-origin /pdf-api. If your Python App uses another URL,
+change the pdf-word-api meta tag or PDF_WORD_API_BASE in pdf-to-word.html, e.g.
+  <meta name="pdf-word-api" content="https://tools.bdsup.com/pdf-api">
+Configure CORS only if web page and API are on different origins; allow only the
+site origin and POST/GET methods needed. HTTPS is required for passwords/files.
+
+D. 10-minute deletion
+---------------------
+Downloads are rejected as soon as expires_at is reached. Each conversion request
+also removes expired outputs. To delete idle expired outputs while nobody is using
+the API, add a cPanel Cron Job every minute using the command in cron-example.txt,
+replacing CPANEL_USER, app path, and the selected Python virtualenv path.
+Cron may remove the file up to about one minute after expiration; the download
+endpoint enforces the exact 10-minute deadline regardless.
+
+E. Privacy and operational limits
+---------------------------------
+The original uploaded PDF is removed at the end of each request. There is no daily conversion quota. Hosting limits on upload size, CPU, memory, process count, and request time still apply. The converted
+DOCX is kept for at most 10 minutes, then cron/request cleanup deletes it. Do not
+There is no daily quota, but cPanel/PHP/proxy upload-size, CPU, memory, process,
+and request-time limits still apply. Large/batch conversions may hit shared-host
+limits. Confirm host allows PyMuPDF/pdf2docx's native dependencies before launch.
+Update privacy-policy.html before publishing to disclose temporary server upload,
+conversion, and automatic DOCX deletion.
+
+F. Test endpoints after deploy
+-------------------------------
+GET  https://YOUR_DOMAIN/pdf-api/                 -> JSON status ok
+POST https://YOUR_DOMAIN/pdf-api/convert           -> multipart form: file, pages, password
+GET  returned download_url                         -> DOCX; valid for 10 minutes
+After expiry the download endpoint returns HTTP 410.
+
+
+
